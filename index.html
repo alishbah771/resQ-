@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>resQ: Emergency Assistance</title>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Noto+Nastaliq+Urdu&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.55 'Atkinson Hyperlegible',system-ui,sans-serif;background:#f3f5f8;color:#101b2d}
+[dir=rtl] body{font-family:'Noto Nastaliq Urdu',serif;line-height:2}
+header{position:sticky;top:0;z-index:1000;background:#fff;border-bottom:1px solid #d9dee7}
+.bar{display:flex;gap:8px;align-items:center;max-width:900px;margin:auto;padding:10px 16px}
+.logo{font-size:26px;font-weight:700;margin-inline-end:auto}.logo b,.red{color:#c92a2a}
+nav{display:flex;gap:4px;overflow-x:auto;max-width:900px;margin:auto;padding:0 12px 8px}
+button,.btn{font:inherit;min-height:44px;padding:8px 16px;border:1px solid #d9dee7;border-radius:10px;background:#fff;color:#101b2d;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap}
+.primary{background:#c92a2a;border-color:#c92a2a;color:#fff;font-weight:700}
+nav button{border:0}nav button.on{background:#101b2d;color:#fff}
+main{max-width:900px;margin:auto;padding:20px 16px 60px}
+section{display:none}section.on{display:block}
+.card{background:#fff;border:1px solid #d9dee7;border-radius:14px;padding:16px;margin:12px 0}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}.grid .card{margin:0}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+input,textarea,select{font:inherit;width:100%;padding:10px;border:1px solid #d9dee7;border-radius:10px;margin:6px 0}
+h1{font-size:32px;line-height:1.15;margin:8px 0}h2{margin:0 0 8px}h3{margin:0 0 6px}
+.center{text-align:center}
+#hold{width:210px;height:210px;border-radius:50%;margin:20px auto;display:grid;place-items:center;padding:10px;background:#f6d5d5;user-select:none;touch-action:none;cursor:pointer}
+#hold span{width:100%;height:100%;border-radius:50%;background:#c92a2a;color:#fff;display:grid;place-items:center;text-align:center;font-weight:700;font-size:20px;padding:20px}
+#map{height:320px;border-radius:14px}
+.msg{padding:10px 14px;border-radius:12px;margin:8px 0;white-space:pre-line;background:#eef1f5}
+.me{background:#101b2d;color:#fff}
+dialog{border:0;border-radius:14px;width:min(360px,92vw);padding:20px}
+.note{font-size:14px;color:#5a6577}
+#home .grid{grid-template-columns:repeat(4,1fr)}
+@media(max-width:700px){#home .grid{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+<header>
+<div class="bar"><div class="logo">res<b>Q</b></div>
+<button id="lang" onclick="toggleLang()">اردو</button>
+<button class="primary" onclick="callDlg.showModal()" data-ur="ایمرجنسی کال">Call emergency</button></div>
+<nav id="nav"></nav>
+</header>
+<main>
+<section id="home" class="on">
+<div class="center">
+<h1 data-ur="مدد، ان ابتدائی منٹوں میں جو سب سے اہم ہیں۔">Help, in the first minutes that matter.</h1>
+<p data-ur="resQ رہنمائی دیتا ہے، طبی علاج نہیں۔ کال کا فیصلہ آپ کا ہے۔">resQ gives guidance, not medical care. It never calls automatically.</p>
+<div id="hold"><span data-ur="مدد کے لیے دبا کر رکھیں">Hold for emergency help</span></div>
+</div>
+<div class="grid">
+<button onclick="show('assess')">Start assessment</button>
+<button onclick="talk('situation',assess)">Talk to resQ</button>
+<button onclick="show('hospitals')">Find hospitals</button>
+<button onclick="show('contacts')">Share my location</button>
+</div>
+<div class="card"><h3 class="red">Not breathing, unresponsive or bleeding heavily?</h3><p>Call now. Don't wait for an app.</p><a class="btn primary" href="tel:1122">Call 1122</a></div>
+</section>
+
+<section id="assess">
+<h2 data-ur="ہنگامی صورتحال کا جائزہ">What is happening?</h2>
+<div class="row" id="cats"></div>
+<textarea id="situation" rows="3" placeholder="Describe the situation"></textarea>
+<div class="row"><button class="primary" onclick="assess()">Analyze</button><button onclick="talk('situation')">Voice input</button></div>
+<div id="result"></div>
+</section>
+
+<section id="chat">
+<h2>AI chat</h2><div id="log" class="card"></div>
+<input id="ask" placeholder="Ask an emergency question" onkeydown="if(event.key==='Enter')send()">
+<div class="row"><button class="primary" onclick="send()">Send</button><button onclick="talk('ask')">Voice</button><button onclick="log.innerHTML=''">Clear</button></div>
+</section>
+
+<section id="hospitals">
+<h2 data-ur="قریبی طبی مراکز">Nearby medical facilities</h2>
+<div class="row"><select id="type" onchange="findPlaces()">
+<option value="hospital|emergency room">Emergency room</option><option value="hospital|general hospital">General hospital</option><option value="dentist|dentist">Dentist</option><option value="doctor|ENT specialist">ENT specialist</option><option value="veterinary_care|veterinary">Veterinary</option>
+</select><button onclick="locate()">Use my location</button></div>
+<div id="map"></div><div id="places"></div>
+</section>
+
+<section id="contacts">
+<h2>Emergency contacts</h2>
+<button class="primary" onclick="shareLocation()">Share my location by SMS</button>
+<div id="sms"></div><div id="list"></div>
+<div class="card"><h3>Add contact</h3><input id="cname" placeholder="Name"><input id="cphone" type="tel" placeholder="Phone"><select id="crel"><option>Family</option><option>Partner</option><option>Doctor</option><option>Friend</option></select><button onclick="addContact()">Save contact</button></div>
+</section>
+
+<section id="guides"><h2>First aid guides</h2><div class="grid" id="gl"></div>
+<div class="card"><h3>Emergency numbers</h3><div class="row"><a class="btn" href="tel:1122">Pakistan 1122</a><a class="btn" href="tel:911">USA / Canada 911</a><a class="btn" href="tel:999">UK 999</a><a class="btn" href="tel:112">EU 112</a></div></div></section>
+
+<section id="about"><div class="card"><h2>About resQ</h2><p>resQ offers first-aid guidance, location sharing and hospital navigation while you wait for help.</p><p>It uses Google Places, Google Routes and Gemini.</p><p><b>resQ gives guidance, not medical care. You choose when to call.</b></p></div></section>
+</main>
+
+<dialog id="callDlg"><h3>Call emergency</h3><div class="row"><a class="btn primary" href="tel:1122">1122</a><a class="btn" href="tel:911">911</a><a class="btn" href="tel:999">999</a><button onclick="callDlg.close()">Close</button></div></dialog>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+// Paste NEW keys here (testing only; move them to a backend before publishing)
+const PLACES_KEY="", ROUTES_KEY="", GEMINI_KEY="";
+
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const tabs={home:'Home',assess:'Assessment',chat:'AI chat',hospitals:'Hospitals',contacts:'Contacts',guides:'Guides',about:'About'};
+$('nav').innerHTML=Object.entries(tabs).map(([k,v])=>`<button id="t-${k}" onclick="show('${k}')">${v}</button>`).join('');
+function show(id){
+  document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id===id));
+  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.id==='t-'+id));
+  if(id==='hospitals')startMap();
+  scrollTo(0,0);
+}
+show('home');
+
+let timer;
+const hold=$('hold');
+hold.onpointerdown=()=>{hold.animate([{transform:'scale(1)'},{transform:'scale(1.1)'}],900);timer=setTimeout(()=>show('assess'),900)};
+hold.onpointerup=hold.onpointerleave=hold.onpointercancel=()=>{clearTimeout(timer);hold.getAnimations().forEach(a=>a.cancel())};
+hold.oncontextmenu=e=>e.preventDefault();
+
+const G={
+ choking:['Choking',/chok|swallow/,['If they can cough, encourage coughing.','Otherwise give 5 back blows between the shoulder blades.','Then 5 abdominal thrusts above the navel. Repeat.','Baby under 1: use chest thrusts, never abdominal thrusts.','If they become unresponsive, call 1122 and start CPR.']],
+ cpr:['CPR',/not breathing|unresponsive|unconscious|cpr/,['Call 1122 and ask for a defibrillator (AED).','Put your hands on the centre of the chest.','Push hard and fast, 100 to 120 per minute, 5 to 6 cm deep (adult).','Do not stop until help takes over.']],
+ bleeding:['Severe bleeding',/bleed|blood|\bcut\b/,['Press firmly on the wound with a clean cloth.','If it soaks through, add more cloth on top.','Lay the person down and keep them warm.','Call 1122.']],
+ cardiac:['Chest pain',/chest|heart/,['Call 1122 now.','Sit them down, resting, and loosen tight clothing.','Help them take their prescribed heart medicine.','If they stop breathing normally, start CPR.']],
+ burn:['Burn',/burn|scald/,['Cool under running water for 20 minutes.','Remove rings and tight items; leave stuck clothing.','Cover loosely with cling film or a clean cloth.','No ice, butter or toothpaste. Do not pop blisters.']]
+};
+const match=t=>Object.values(G).find(g=>g[1].test(t.toLowerCase()))||['Unrecognised emergency',null,['Call 1122 and describe what happened.','If they are not breathing normally, start CPR.','Stay with them and follow instructions.']];
+const steps=g=>`<ol>${g[2].map(s=>`<li>${s}</li>`).join('')}</ol>`;
+$('gl').innerHTML=Object.values(G).map(g=>`<div class="card"><h3>${g[0]}</h3>${steps(g)}</div>`).join('');
+$('cats').innerHTML=Object.values(G).map(g=>`<button onclick="situation.value='${g[0]}';assess()">${g[0]}</button>`).join('');
+
+async function gemini(q){
+  if(!GEMINI_KEY)return '';
+  try{
+    const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key='+GEMINI_KEY,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({contents:[{parts:[{text:'You are resQ. Give short, cautious first-aid steps in plain text. Say when to call 1122. Situation: '+q}]}]})});
+    return (await r.json()).candidates?.[0]?.content?.parts?.[0]?.text||'';
+  }catch{return ''}
+}
+
+async function assess(){
+  const t=$('situation').value.trim();if(!t)return;
+  const g=match(t);
+  $('result').innerHTML=`<div class="card"><h3>1. Situation</h3><p>${g[0]}</p></div>
+  <div class="card"><h3>2. Safety</h3><p>Check the area is safe. Do not move an injured person unless in danger.</p></div>
+  <div class="card"><h3>3. Actions</h3>${steps(g)}<div id="ai"></div></div>
+  <div class="card"><h3>4. Warning signs</h3><p>Not responding, trouble breathing, blue lips, heavy bleeding, getting worse quickly.</p></div>
+  <div class="card"><h3 class="red">5. Get help</h3><p>Call 1122 immediately if symptoms are severe or you are unsure.</p><div class="row"><button onclick="speak()">Read aloud / stop</button><button onclick="show('hospitals')">Find hospital</button><button onclick="show('contacts')">Share location</button><button onclick="result.innerHTML='';situation.value=''">Reset</button></div></div>`;
+  const a=await gemini(t);
+  if(a&&$('ai'))$('ai').innerHTML=`<div class="msg">${esc(a)}</div>`;
+}
+function speak(){
+  if(speechSynthesis.speaking)return speechSynthesis.cancel();
+  speechSynthesis.speak(new SpeechSynthesisUtterance($('result').querySelector('ol').innerText));
+}
+async function send(){
+  const q=$('ask').value.trim();if(!q)return;
+  $('ask').value='';
+  $('log').insertAdjacentHTML('beforeend',`<div class="msg me">${esc(q)}</div>`);
+  const a=await gemini(q)||match(q)[2].join('\n');
+  $('log').insertAdjacentHTML('beforeend',`<div class="msg">${esc(a)}</div>`);
+}
+function talk(id,done){
+  const R=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!R)return alert('Voice input works in Chrome or Edge.');
+  if(id==='situation')show('assess');
+  const r=new R();r.lang=document.dir==='rtl'?'ur-PK':'en-US';
+  r.onresult=e=>{$(id).value=e.results[0][0].transcript;done&&done()};
+  r.onerror=()=>alert('Could not hear you. Allow the microphone or type instead.');
+  r.start();
+}
+
+let map,pins,pos=[24.8607,67.0011];
+function startMap(){
+  if(!window.L){$('map').textContent='Map could not load. Check your internet.';return findPlaces()}
+  if(!map){
+    map=L.map('map').setView(pos,13);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap'}).addTo(map);
+    pins=L.layerGroup().addTo(map);findPlaces();
+  }
+  setTimeout(()=>map.invalidateSize(),100);
+}
+function locate(){
+  navigator.geolocation.getCurrentPosition(p=>{pos=[p.coords.latitude,p.coords.longitude];map&&map.setView(pos,13);findPlaces()},()=>alert('Location not allowed.'));
+}
+async function findPlaces(){
+  const [type,words]=$('type').value.split('|'),box=$('places');
+  const search=`<p><a class="btn" target="_blank" href="https://www.google.com/maps/search/${encodeURIComponent(words)}/@${pos},14z">Search in Google Maps</a></p>`;
+  pins&&pins.clearLayers();
+  pins&&L.circleMarker(pos,{color:'#c92a2a'}).addTo(pins);
+  box.innerHTML=search;
+  if(!PLACES_KEY)return;
+  try{
+    const r=await fetch('https://places.googleapis.com/v1/places:searchNearby',{method:'POST',headers:{'Content-Type':'application/json','X-Goog-Api-Key':PLACES_KEY,'X-Goog-FieldMask':'places.displayName,places.formattedAddress,places.location,places.nationalPhoneNumber'},body:JSON.stringify({includedTypes:[type],maxResultCount:8,rankPreference:'DISTANCE',locationRestriction:{circle:{center:{latitude:pos[0],longitude:pos[1]},radius:8000}}})});
+    for(const p of (await r.json()).places||[]){
+      const {latitude:a,longitude:b}=p.location,n=esc(p.displayName.text);
+      pins&&L.circleMarker([a,b]).bindPopup(n).addTo(pins);
+      box.insertAdjacentHTML('beforeend',`<div class="card"><h3>${n}</h3><p>${esc(p.formattedAddress||'')}</p><div class="row">${p.nationalPhoneNumber?`<a class="btn" href="tel:${esc(p.nationalPhoneNumber)}">Call</a>`:''}<button onclick="route(${a},${b},this)">Directions</button></div></div>`);
+    }
+  }catch{box.insertAdjacentHTML('beforeend','<p>Live search failed.</p>')}
+}
+async function route(a,b,btn){
+  open(`https://www.google.com/maps/dir/?api=1&origin=${pos}&destination=${a},${b}`,'_blank');
+  if(!ROUTES_KEY)return;
+  const ll=(x,y)=>({location:{latLng:{latitude:x,longitude:y}}});
+  const r=await fetch('https://routes.googleapis.com/directions/v2:computeRoutes',{method:'POST',headers:{'Content-Type':'application/json','X-Goog-Api-Key':ROUTES_KEY,'X-Goog-FieldMask':'routes.duration,routes.distanceMeters'},body:JSON.stringify({origin:ll(...pos),destination:ll(a,b),travelMode:'DRIVE'})});
+  const x=(await r.json()).routes?.[0];
+  if(x)btn.textContent=`${Math.round(parseInt(x.duration)/60)} min, ${(x.distanceMeters/1000).toFixed(1)} km`;
+}
+
+let people=[];
+try{people=JSON.parse(localStorage.getItem('resq_contacts'))||[]}catch{}
+function render(){
+  $('list').innerHTML=people.map((c,i)=>`<div class="card"><h3>${esc(c.n)}</h3><p>${esc(c.r)}, ${esc(c.p)}</p><div class="row"><a class="btn" href="tel:${esc(c.p)}">Call</a><button onclick="removeContact(${i})">Delete</button></div></div>`).join('');
+}
+function save(){try{localStorage.setItem('resq_contacts',JSON.stringify(people))}catch{}render()}
+function addContact(){
+  if(!cname.value.trim()||!cphone.value.trim())return;
+  people.push({n:cname.value,p:cphone.value,r:crel.value});cname.value=cphone.value='';save();
+}
+function removeContact(i){people.splice(i,1);save()}
+render();
+function shareLocation(){
+  navigator.geolocation.getCurrentPosition(p=>{
+    const m=`Emergency! I may need help. My location: https://maps.google.com/?q=${p.coords.latitude},${p.coords.longitude}`;
+    $('sms').innerHTML=`<div class="card"><p>${m}</p><div class="row"><a class="btn primary" href="sms:${esc(people[0]?.p||'')}?body=${encodeURIComponent(m)}">Open SMS app</a><button onclick="navigator.clipboard.writeText(sms.querySelector('p').innerText);this.textContent='Copied'">Copy</button></div></div>`;
+  },()=>alert('Allow location access to share it.'));
+}
+
+function toggleLang(){
+  const ur=document.documentElement.dir!=='rtl';
+  document.documentElement.dir=ur?'rtl':'ltr';
+  $('lang').textContent=ur?'English':'اردو';
+  document.querySelectorAll('[data-ur]').forEach(e=>{e.dataset.en??=e.textContent;e.textContent=ur?e.dataset.ur:e.dataset.en});
+}
+</script>
+</body>
+</html>
